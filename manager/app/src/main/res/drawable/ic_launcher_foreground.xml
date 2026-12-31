@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:name="splash_main_body"
+        android:pivotX="256"
+        android:pivotY="256">
+        <!-- Subtle rounded tech border inside safe zone -->
+        <path
+            android:pathData="M148,148 L364,148 A36,36 0 0,1 400,184 L400,328 A36,36 0 0,1 364,364 L148,364 A36,36 0 0,1 112,328 L112,184 A36,36 0 0,1 148,148 Z"
+            android:fillColor="#00000000"
+            android:strokeColor="#38BDF8"
+            android:strokeAlpha="0.35"
+            android:strokeWidth="6" />
+        <!-- First C -->
+        <path
+            android:pathData="M210,224 A44,44 0 1,0 210,292"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="22"
+            android:strokeLineCap="round" />
+        <!-- Second C -->
+        <path
+            android:pathData="M294,224 A44,44 0 1,0 294,292"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="22"
+            android:strokeLineCap="round" />
+        <!-- Lowercase b stem -->
+        <path
+            android:pathData="M332,202 L332,296"
+            android:fillColor="#00000000"
+            android:strokeColor="#38BDF8"
+            android:strokeWidth="20"
+            android:strokeLineCap="round" />
+        <!-- Lowercase b bowl -->
+        <path
+            android:pathData="M332,258 A28,28 0 1,1 332,290"
+            android:fillColor="#00000000"
+            android:strokeColor="#38BDF8"
+            android:strokeWidth="18"
+            android:strokeLineCap="round" />
+    </group>
+    <group
+        android:name="splash_accent_heart"
+        android:pivotX="368"
+        android:pivotY="184">
+        <!-- Diamond sparkle accent -->
+        <path
+            android:fillColor="#38BDF8"
+            android:pathData="M368,166 L375,179 L388,184 L375,189 L368,202 L361,189 L348,184 L361,179 Z" />
+    </group>
+</vector>

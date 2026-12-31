@@ -1,0 +1,149 @@
+name: Build ccbSU Manager (arm64-v8a)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64:
+    name: Build ccbSU APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK & NDK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "Using ANDROID_HOME=$SDK_ROOT"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "build-tools;37.0.0" \
+            "platforms;android-37.2" \
+            "ndk;30.0.16248370" || \
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "build-tools;37.0.0" \
+            "platforms;android-37" \
+            "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Set up Rust (aarch64-linux-android)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo & Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ccbsu-arm64-${{ hashFiles('Cargo.lock', 'manager/gradle/libs.versions.toml') }}
+          restore-keys: |
+            ccbsu-arm64-
+
+      - name: Build ksud (arm64-v8a)
+        run: |
+          set -euo pipefail
+          TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+          export PATH="$TOOLCHAIN/bin:$PATH"
+          export CC_aarch64_linux_android="$TOOLCHAIN/bin/aarch64-linux-android24-clang"
+          export CXX_aarch64_linux_android="$TOOLCHAIN/bin/aarch64-linux-android24-clang++"
+          export AR_aarch64_linux_android="$TOOLCHAIN/bin/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/bin/aarch64-linux-android24-clang"
+          export KSU_PACKAGE_NAME="com.ccbsu.manager"
+          export KSU_NAME="ccbSU"
+
+          cargo build --release --manifest-path userspace/ksud/Cargo.toml --target aarch64-linux-android
+          mkdir -p manager/app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/ksud manager/app/src/main/jniLibs/arm64-v8a/libksud.so
+          "$TOOLCHAIN/bin/llvm-strip" manager/app/src/main/jniLibs/arm64-v8a/libksud.so || true
+
+      - name: Configure APK signing
+        working-directory: manager
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_B64:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            echo "Using repository signing keystore."
+            echo "$KEYSTORE_B64" | base64 -d > key.jks
+            {
+              echo "KEYSTORE_FILE=key.jks"
+              echo "KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}"
+              echo "KEY_ALIAS=${KEY_ALIAS}"
+              echo "KEY_PASSWORD=${KEY_PASSWORD}"
+            } >> gradle.properties
+          else
+            echo "No signing secrets found; generating ephemeral signing keystore so APK is installable."
+            keytool -genkeypair -v \
+              -keystore key.jks \
+              -alias ccbsu \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 3650 \
+              -storepass ccbsu123456 \
+              -keypass ccbsu123456 \
+              -dname "CN=ccbSU, O=ccbSU, C=CN"
+            {
+              echo "KEYSTORE_FILE=key.jks"
+              echo "KEYSTORE_PASSWORD=ccbsu123456"
+              echo "KEY_ALIAS=ccbsu"
+              echo "KEY_PASSWORD=ccbsu123456"
+            } >> gradle.properties
+          fi
+
+      - name: Build ccbSU Manager APK (arm64-v8a)
+        working-directory: manager
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -PKSU_ABIS=arm64-v8a \
+            -PKSU_PACKAGE_NAME=com.ccbsu.manager \
+            -PKSU_NAME=ccbSU \
+            --no-daemon \
+            --stacktrace
+
+      - name: Collect arm64-v8a APK
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp manager/app/build/outputs/apk/release/*.apk dist/
+          ls -lh dist/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ccbSU-arm64-v8a-release
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 30
