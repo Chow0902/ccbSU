@@ -1,0 +1,50 @@
+name: Build ccbSU LKM (android13-5.15)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/build-lkm-android13-5.15.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-lkm:
+    name: Build android13-5.15_kernelsu.ko
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/ylarod/ddk-min:android13-5.15-20260828
+      options: --privileged
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build kernelsu.ko (android13-5.15)
+        run: |
+          set -euxo pipefail
+          cd kernel
+          make -j"$(nproc)" \
+            CONFIG_KSU=m \
+            CONFIG_KPM=y \
+            CC=clang \
+            KSU_PACKAGE_NAME=com.ccbsu.manager \
+            KSU_EXPECTED_SIZE=0x301 \
+            KSU_EXPECTED_HASH=9727373f01b5149d9777f8402256105528b160d77f2e2410fefb26f6ea03f423 \
+            KSU_BUILD_REF=main
+          mkdir -p ../out
+          cp kernelsu.ko ../out/android13-5.15_kernelsu.ko
+          ls -lh ../out/android13-5.15_kernelsu.ko
+
+      - name: Upload LKM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ccbSU-lkm-android13-5.15
+          path: out/android13-5.15_kernelsu.ko
+          if-no-files-found: error
+          retention-days: 30
